@@ -1,9 +1,8 @@
 import { readFile, mkdir, writeFile, rename, realpath, stat } from 'node:fs/promises';
 import { resolve, join, basename, extname } from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
-import JSZip from 'jszip';
-import { DOMParser } from '@xmldom/xmldom';
-const generated=['index.html','deck.pptx','planned.json','repaired.json','audit-report.json','repair-history.json','manifest.json','screenshots'];
+import { validatePptxPackage } from '../../renderer-pptx/src/evidence.js';
+const generated=['index.html','deck.pptx','planned.json','repaired.json','audit-report.json','repair-history.json','manifest.json','cache-report.json','screenshots'];
 async function exists(path:string){try{await stat(path);return true;}catch(error){if((error as NodeJS.ErrnoException).code==='ENOENT')return false;throw error;}}
 /** Retain the original and archive earlier generated versions before refreshing outputs. */
 export async function prepareOutput(input:string,out:string):Promise<string>{
@@ -20,15 +19,7 @@ export async function prepareOutput(input:string,out:string):Promise<string>{
 /** Validate actual bytes and Office XML; this is not a PowerPoint visual check. */
 export async function fileEvidence(path:string){
  const bytes=await readFile(path);if(!bytes.length)throw new Error(`Empty artifact: ${path}`);
- if(path.endsWith('.pptx')){
-  const zip=await JSZip.loadAsync(bytes,{checkCRC32:true});
-  if(!zip.file('[Content_Types].xml')||!zip.file('ppt/presentation.xml')||!Object.keys(zip.files).some(p=>/^ppt\/slides\/slide\d+\.xml$/.test(p)))throw new Error('PPTX package is incomplete');
-  for(const [name,file] of Object.entries(zip.files))if(!file.dir&&/\.(xml|rels|svg)$/.test(name)){
-   const xml=await file.async('string');
-   if(/<!DOCTYPE|<!ENTITY/i.test(xml))throw new Error(`Unexpected DTD in generated artifact: ${name}`);
-   new DOMParser({onError:(level,message)=>{throw new Error(`Invalid ${name}: ${level}: ${message}`);}}).parseFromString(xml,'application/xml');
-  }
- }
+ if(path.endsWith('.pptx'))await validatePptxPackage(bytes);
  if(path.endsWith('.html')&&!bytes.toString().includes('data-slide-id'))throw new Error('HTML has no slide content');
  return {path:basename(path),bytes:bytes.length,sha256:createHash('sha256').update(bytes).digest('hex'),status:'passed'};
 }

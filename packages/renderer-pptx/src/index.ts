@@ -64,7 +64,12 @@ function node(slide: PptxGenJS.Slide, label: string, e: LayoutElement, theme: Th
   addText(slide, label, { ...e, x: e.x + 10, y: e.y + 8, width: e.width - 20, height: e.height - 16 }, { align: 'center', valign: 'middle' });
 }
 
-function renderElement(slide: PptxGenJS.Slide, e: LayoutElement, theme: Theme): void {
+export interface PptxRenderAssets {
+  formula?: (latex: string, color: string, compute: () => ReturnType<typeof formulaToSvg>) => ReturnType<typeof formulaToSvg>;
+  image?: (src: string, compute: () => ReturnType<typeof imageSize>) => ReturnType<typeof imageSize>;
+}
+
+function renderElement(slide: PptxGenJS.Slide, e: LayoutElement, theme: Theme, assets: PptxRenderAssets): void {
   const b = e.block;
   if (b.type === 'text') {
     if (e.role === 'content' && e.background) panel(slide, e, theme);
@@ -73,7 +78,7 @@ function renderElement(slide: PptxGenJS.Slide, e: LayoutElement, theme: Theme): 
   }
   if (b.type === 'formula') {
     panel(slide, e, theme);
-    const asset = formulaToSvg(b.latex, e.color);
+    const asset = assets.formula ? assets.formula(b.latex, e.color, () => formulaToSvg(b.latex, e.color)) : formulaToSvg(b.latex, e.color);
     const captionHeight = b.caption ? 56 : 0;
     const availableW = Math.max(1, e.width - 48);
     const availableH = Math.max(1, e.height - 48 - captionHeight);
@@ -151,7 +156,11 @@ function renderElement(slide: PptxGenJS.Slide, e: LayoutElement, theme: Theme): 
     const foot = b.simulated ? 36 : 0;
     const data = b.chartType === 'scatter'
       ? [{ name: 'Sample position (1-based)', values: b.labels.map((_, i) => i + 1) }, ...b.series.map(s => ({ name: s.name, labels: [...b.labels], values: [...s.values] }))]
-      : b.series.map(s => ({ name: s.name, labels: [...b.labels], values: [...s.values] }));
+      : b.series.map(s => ({ name: s.name, labels: [...b.labels],
+        // The PptxGenJS 3.x category-chart workbook uses `value || ''` before string conversion.
+        // An adapter-only boxed zero stays truthy there and serializes as a numeric 0 in the chart and workbook.
+        values: s.values.map(value => value === 0 ? Object(value) as number : value),
+      }));
     slide.addChart(b.chartType, data, { x: inch(e.x), y: inch(e.y), w: inch(e.width), h: inch(e.height - foot),
       objectName: e.id, altText: b.simulated ? 'Simulated example data; not research evidence' : b.series.map(s => s.name).join(', '),
       chartColors: theme.colors.chart.map(color), showLegend: true, legendPos: 'b', legendColor: color(e.color), legendFontSize: 12,
@@ -172,7 +181,8 @@ function renderElement(slide: PptxGenJS.Slide, e: LayoutElement, theme: Theme): 
     const captionH = b.caption ? 44 : 0;
     const availableH = Math.max(1, e.height - captionH);
     // Keep real pixel ratio, independent of the component container ratio.
-    const actual=imageSize(Buffer.from(b.src.slice(b.src.indexOf(',')+1),'base64'));
+    const compute=()=>imageSize(Buffer.from(b.src.slice(b.src.indexOf(',')+1),'base64'));
+    const actual=assets.image?assets.image(b.src,compute):compute();
     if(!['png','jpg'].includes(actual.type??'')||!actual.width||!actual.height)throw new Error(`Invalid embedded PNG/JPEG: ${b.id}`);
     const scale = Math.min(e.width / actual.width, availableH / actual.height);
     const w = actual.width * scale; const h = actual.height * scale;
@@ -185,7 +195,7 @@ function renderElement(slide: PptxGenJS.Slide, e: LayoutElement, theme: Theme): 
 }
 
 /** Native editable text, tables, shapes and charts; formulas are embedded SVG assets. */
-export async function renderPptx(layout: LayoutDeck, outputPath: string): Promise<void> {
+export async function renderPptx(layout: LayoutDeck, outputPath: string, assets: PptxRenderAssets = {}): Promise<void> {
   const pptx = new PptxGenJS();
   pptx.defineLayout({ name: 'RENDERKIT', width: inch(1280), height: inch(720) });
   pptx.layout = 'RENDERKIT';
@@ -195,7 +205,7 @@ export async function renderPptx(layout: LayoutDeck, outputPath: string): Promis
   for (const page of layout.slides) {
     const slide = pptx.addSlide();
     slide.background = { color: color(layout.theme.colors.background) };
-    for (const element of page.elements) renderElement(slide, element, layout.theme);
+    for (const element of page.elements) renderElement(slide, element, layout.theme, assets);
     const sourceNotes = page.source.sources.map(s => `${s.id}: ${s.title}${s.url ? ` (${s.url})` : ''}${s.note ? ` — ${s.note}` : ''}`).join('\n');
     slide.addNotes([page.notes, sourceNotes, 'Editability: text, tables, charts and basic shapes are native PowerPoint objects. Formula objects are SVG vectors.'].filter(Boolean).join('\n\n'));
   }

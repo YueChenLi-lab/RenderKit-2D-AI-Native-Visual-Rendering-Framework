@@ -90,3 +90,7 @@ export function parseMarkdown(input: string): Deck {
 export function parseInput(input: string, format: 'json' | 'markdown'): Deck {
   return format === 'json' ? parseDeck(JSON.parse(input) as unknown) : parseMarkdown(input);
 }
+
+export function planDocument(input: string, format: 'json' | 'markdown'): Deck {
+  return new RuleBasedNarrativePlanner().plan(parseInput(input, format));
+}

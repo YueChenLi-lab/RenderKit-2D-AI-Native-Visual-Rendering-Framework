@@ -4,6 +4,7 @@
 - `clustering/demo.json`：算法教学和公式。
 - `clustering/lesson.md`：Markdown 解析示例，二级标题分割页面，`$$…$$` 转为真实公式。
 - `agent-architecture/demo.json`：Tech Dashboard 主题架构图。
+- `mcp-client.mjs`：通过官方 SDK 启动编译后的 stdio Server，并生成主示例的 Web/PPTX 和可选 PNG。构建后运行 `node examples/mcp-client.mjs artifacts/mcp-demo --png`。
 
 所有对比指标与图片中的点均为明确标注的模拟内容，不代表真实实验结果。图片作为 PNG data URI 嵌入输入，默认离线，不从外部下载。
 

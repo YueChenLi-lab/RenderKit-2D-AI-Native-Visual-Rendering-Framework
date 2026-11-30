@@ -117,3 +117,9 @@ PPTX 将逻辑像素换算为幻灯片英寸与文本磅值。文字、表格、
 3. 改 PPTX：检查 ZIP/XML、图表源值和原生对象类型，再在目标 Office 中渲染复查。
 4. 改修复：证明输入不变、内容字段不变、无关组件不变，并报告剩余问题。
 5. 加模型适配器：默认关闭网络；显式配置调用；保存建议与采纳结果，禁止把模型输出直接当可信 IR。
+
+## MCP、评测与缓存接口
+
+- `narrative.planDocument` 是 CLI 和 MCP 的共同输入入口，沿用 Zod、规则规划、Core、Web/PPTX 与 Auditor。MCP 只负责协议交互、宿主目录约束、执行时间和产物引用。[MCP](MCP.md)
+- Benchmark 的手工真值随代码固定。基线修复保留历史行为作为对照，当前修复增加静态表格容量估算和无碰撞候选框。三组产物通过同一套评测器。[Benchmark](BENCHMARK.md)
+- `IncrementalCompiler` 在页布局、Web SSR、静态审计及 PPTX 资源转换入口加入可选复用。Core 和 Studio 保持浏览器可用的纯布局接口，文件缓存留在 Node 侧。[Cache](CACHE.md)

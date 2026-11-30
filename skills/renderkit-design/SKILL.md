@@ -36,6 +36,8 @@ Markdown 适合简单标题、段落与数学内容；复杂图表、来源和�
 
 ## 运行
 
+MCP 宿主可用 `validate_document`、`build_web`、`build_pptx`、`audit_layout`、`repair_layout` 和 `export_preview` 执行同一套规则。按 [本地 MCP 说明](../../docs/MCP.md) 配置输入根、输出根和浏览器，按返回的相对路径读取产物与详细诊断。
+
 ```bash
 npm run renderkit -- build examples/demo.json --target all --out artifacts/agent-run
 npm run renderkit -- audit examples/demo.json --out artifacts/agent-audit --browser
