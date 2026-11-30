@@ -3,6 +3,7 @@ import {createRoot} from 'react-dom/client';
 import {parseDeck} from '../../../packages/schema/src/index.js';
 import {layoutDeck} from '../../../packages/core/src/index.js';
 import {SlideView} from '../../../packages/renderer-web/src/components.js';
+import {BenchmarkPanel} from './BenchmarkPanel.js';
 import demo from '../../../examples/demo.json';
 import 'katex/dist/katex.min.css';
 import './studio.css';
@@ -26,6 +27,7 @@ function Studio(){
  <footer className="canvas-footer"><div className="pager"><button aria-label="Previous slide" disabled={!selected} onClick={()=>go(selected-1)}>←</button><span><strong>{String(selected+1).padStart(2,'0')}</strong> / {String(layout.slides.length).padStart(2,'0')}</span><button aria-label="Next slide" disabled={selected===layout.slides.length-1} onClick={()=>go(selected+1)}>→</button></div><span className="keyboard-hint">← → to navigate</span><button className={`notes-toggle ${notes?'selected':''}`} onClick={()=>setNotes(!notes)}>☷ Speaker notes</button></footer>
  {notes&&<section className="notes"><span>SPEAKER NOTES</span><p>{slide.notes||slide.source.keyMessage||'此页暂无演讲备注。'}</p></section>}
  <div className="pipeline"><div><span className="pipeline-step">01</span><strong>Structured IR</strong><span>Validated with Zod</span></div><span className="pipeline-arrow">→</span><div><span className="pipeline-step">02</span><strong>Semantic layout</strong><span>{layout.theme.name}</span></div><span className="pipeline-arrow">→</span><div><span className="pipeline-step">03</span><strong>Web + PPTX</strong><span>Same content, native output</span></div><button className="copy-command" onClick={async()=>{try{await navigator.clipboard.writeText('npm run demo');setCopied(true);setTimeout(()=>setCopied(false),2000);}catch{setCopied(false);}}} title="Copy CLI command">{copied?'Copied ✓':'$ npm run demo'}</button></div>
+ <BenchmarkPanel/>
  </main></div>;
 }
 createRoot(document.getElementById('root')!).render(<React.StrictMode><Studio/></React.StrictMode>);

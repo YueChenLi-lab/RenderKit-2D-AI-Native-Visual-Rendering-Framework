@@ -1,17 +1,19 @@
-import { layoutDeck } from '../../core/src/index.js';
-import { DeckSchema,type Deck } from '../../schema/src/index.js';
-import { auditLayout,estimateTextHeight,type AuditReport } from './audit.js';
+import { layoutDeck, type LayoutSlide, type LayoutElement } from '../../core/src/index.js';
+import { DeckSchema,type Box,type Deck } from '../../schema/src/index.js';
+import { auditLayout,estimateTableHeight,estimateTextHeight,type AuditReport } from './audit.js';
 export interface RepairChange {iteration:number;slideId:string;elementId:string;action:string;before:unknown;after:unknown;}
 export interface RepairResult {deck:Deck;report:AuditReport;iterations:number;history:AuditReport[];changes:RepairChange[];}
-export function repairDeck(input:Deck,options:{maxIterations?:number;elementId?:string}={}):RepairResult{
+export function repairDeck(input:Deck,options:{maxIterations?:number;elementId?:string;strategy?:'baseline'|'current'}={}):RepairResult{
  const deck=DeckSchema.parse(structuredClone(input));
  const maxIterations=options.maxIterations??4;
  if(!Number.isInteger(maxIterations)||maxIterations<0||maxIterations>10)throw new Error('maxIterations must be an integer between 0 and 10.');
  if(options.elementId&&!deck.slides.some(s=>s.blocks.some(b=>b.id===options.elementId)))throw new Error(`Unknown element ID: ${options.elementId}`);
  const history:AuditReport[]=[],changes:RepairChange[]=[];
+ const useFit=options.strategy!=='baseline';
+ const auditOptions={estimateTables:useFit};
  let iterations=0;
  for(let attempt=0;attempt<=maxIterations;attempt++){
-  const layout=layoutDeck(deck),report=auditLayout(layout);history.push(report);
+  const layout=layoutDeck(deck),report=auditLayout(layout,undefined,auditOptions);history.push(report);
   if(report.passed||attempt===maxIterations)break;
   let changed=false;
   for(const slide of [...deck.slides]){
@@ -29,16 +31,20 @@ export function repairDeck(input:Deck,options:{maxIterations?:number;elementId?:
      box.x=Math.max(layout.theme.spacing.page,Math.min(ls.width-layout.theme.spacing.page-box.width,box.x));
      box.y=Math.max(180,Math.min(ls.height-64-box.height,box.y));
     }
-    if(issues.some(i=>i.category==='text-overflow')&&block.type==='text'){
+    const overflow=issues.some(i=>i.category==='text-overflow');
+    const fit=useFit&&overflow?fitContent(el,box,ls,font,deck.render.minFontSize,layout.theme.spacing.page):undefined;
+    if(fit){box=fit.box;font=fit.font;}
+    if(!fit&&overflow&&block.type==='text'){
      const available=ls.height-80-box.y;
      box.height=Math.max(box.height,Math.min(available,estimateTextHeight(block.text,box.width,font)));
      while(font>deck.render.minFontSize&&estimateTextHeight(block.text,box.width,font)>box.height)font=Math.max(deck.render.minFontSize,font-1);
     }
-    if(issues.some(i=>i.category==='overlap')){
+    if(!fit&&issues.some(i=>i.category==='overlap')){
      const peers=ls.elements.filter(e=>e.id!==el.id&&!e.allowOverlap);
      for(const peer of peers){const overlaps=box.x<peer.x+peer.width&&box.x+box.width>peer.x&&box.y<peer.y+peer.height&&box.y+box.height>peer.y;if(overlaps)box.y=peer.y+peer.height+layout.theme.spacing.gap;}
     }
-    const cannotFit=box.y+box.height>ls.height-56||block.type==='text'&&estimateTextHeight(block.text,box.width,font)>box.height+4;
+    const cannotFit=box.y+box.height>ls.height-56||block.type==='text'&&estimateTextHeight(block.text,box.width,font)>box.height+4||
+     useFit&&block.type==='table'&&overflow&&estimateTableHeight(block,box.width,font)>box.height+4;
     if(cannotFit&&slide.blocks.length>1){
      // Move the complete semantic block; never rewrite, round, truncate or drop its data.
      let continuationId=`${slide.id}-continuation-${block.id}`;while(deck.slides.some(s=>s.id===continuationId||s.blocks.some(b=>b.id===continuationId)))continuationId+='-next';
@@ -58,7 +64,26 @@ export function repairDeck(input:Deck,options:{maxIterations?:number;elementId?:
   if(!changed)break;
   iterations=attempt+1;
  }
- const report=auditLayout(layoutDeck(deck));
+ const report=auditLayout(layoutDeck(deck),undefined,auditOptions);
  report.issues=report.issues.map(issue=>({...issue,status:issue.severity==='error'?'manual-review':issue.status}));
  return {deck,report,iterations,history,changes};
+}
+
+function fitContent(element: LayoutElement, box: Box, slide: LayoutSlide, font: number, minimum: number, margin: number) {
+ const block=element.block;
+ if(block.type!=='text'&&block.type!=='table')return;
+ const right=slide.width-margin;
+ const x=Math.max(margin,Math.min(box.x,right-1));
+ const y=Math.max(180,box.y);
+ const candidates=[{x,y,width:Math.min(box.width,right-x)},{x,y,width:right-x},{x:margin,y,width:right-margin},{x:margin,y:200,width:right-margin}];
+ const peers=slide.elements.filter(peer=>peer.id!==element.id&&!peer.allowOverlap);
+ for(const candidate of candidates){
+  for(let size=font;;size=Math.max(minimum,size-1)){
+   const needed=block.type==='text'?estimateTextHeight(block.text,candidate.width,size):estimateTableHeight(block,candidate.width,size);
+   const next={...candidate,height:Math.ceil(Math.max(needed+4,Math.min(box.height,slide.height-64-candidate.y)))};
+   const overlaps=peers.some(peer=>next.x<peer.x+peer.width&&next.x+next.width>peer.x&&next.y<peer.y+peer.height&&next.y+next.height>peer.y);
+   if(!overlaps&&next.y+next.height<=slide.height-64)return {box:next,font:size};
+   if(size<=minimum)break;
+  }
+ }
 }

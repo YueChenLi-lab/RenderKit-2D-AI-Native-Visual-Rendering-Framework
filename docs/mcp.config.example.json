@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "renderkit-2d": {
+      "command": "node",
+      "args": ["/absolute/path/to/renderkit/dist/packages/mcp/src/index.js"],
+      "env": {
+        "RENDERKIT_MCP_INPUT_ROOT": "/absolute/path/to/renderkit/examples",
+        "RENDERKIT_MCP_OUTPUT_ROOT": "/absolute/path/to/local/renderkit-artifacts"
+      }
+    }
+  }
+}

@@ -107,6 +107,21 @@ test('Studio switches themes, navigates slides, shows notes and exports the shar
 });
 
 
+test('Studio reads a local benchmark report and switches audit method', async ({ page }) => {
+  await page.goto('http://127.0.0.1:5178');
+  await page.getByText('Visual benchmark', { exact: true }).click();
+  const file = { version: 1, schema: { cases: 1, accepted: 1 }, environment: { chromium: 'test' }, rows: [{
+    case_id: 'image-ratio', variant: 'current', schemaAccepted: true, repairability: 'manual', expectedDefects: ['image/image-distortion'],
+    static: { keys: [] }, chromium: { keys: ['image/image-distortion'] }, iterations: 0,
+  }] };
+  await page.getByLabel('Benchmark result file').setInputFiles({ name: 'results.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(file)) });
+  await expect(page.getByRole('status')).toContainText('Schema accepted 1 of 1 cases.');
+  const row = page.getByRole('row').filter({ hasText: 'image-ratio' });
+  await expect(row.getByRole('cell').nth(2)).toHaveText('None');
+  await page.getByLabel('Audit method').selectOption('chromium');
+  await expect(row.getByRole('cell').nth(2)).toHaveText('image/image-distortion');
+});
+
 test('browser audit rejects Studio formula diagnostics and broken embedded image payloads', async () => {
   const deck = fixture();
   const formula = deck.slides[0]!.blocks.find(block => block.type === 'formula')!;

@@ -6,7 +6,7 @@ export interface AuditIssue {issueId:string;elementId:string;slideId:string;cate
 export interface DomObservation {slideId:string;elementId:string;x:number;y:number;width:number;height:number;scrollWidth:number;scrollHeight:number;clientWidth:number;clientHeight:number;fontSize:number;color:string;background:string;image?:{naturalWidth:number;naturalHeight:number;renderedWidth:number;renderedHeight:number;objectFit:string};text?:string;renderErrors?:string[];chartValues?:number[];tableCells?:string[];}
 export interface SlideQuality {slideId:string;alignment:number;whitespace:number;density:number;hierarchy:number;colorConsistency:number;balance:number;score:number;}
 export interface AuditReport {version:'0.1';generatedAt:string;method:'geometry'|'browser+geometry';passed:boolean;score:number;issues:AuditIssue[];quality:SlideQuality[];limitations:string[];}
-export interface AuditOptions {contrastMinimum?:number;overlapTolerance?:number;weights?:Partial<Record<'alignment'|'whitespace'|'hierarchy'|'colorConsistency'|'balance',number>>;}
+export interface AuditOptions {contrastMinimum?:number;overlapTolerance?:number;estimateTables?:boolean;weights?:Partial<Record<'alignment'|'whitespace'|'hierarchy'|'colorConsistency'|'balance',number>>;}
 
 function channels(color:string):number[]{
  if(/^#[0-9a-f]{6}$/i.test(color))return [1,3,5].map(i=>parseInt(color.slice(i,i+2),16));
@@ -24,7 +24,24 @@ export function estimateTextHeight(text:string,width:number,fontSize:number,line
  const lines=text.split('\n').reduce((count,line)=>{const units=[...line].reduce((n,c)=>n+(/[^\x00-\xff]/.test(c)?1:0.54),0);return count+Math.max(1,Math.ceil(units*fontSize/available));},0);
  return lines*fontSize*lineHeight;
 }
-export function auditLayout(layout:LayoutDeck,observations?:DomObservation[],options:AuditOptions={}):AuditReport {
+export function estimateTableHeight(block: Extract<Block, {type:'table'}>, width: number, fontSize: number): number {
+ const columnWidth=width/block.columns.length-36;
+ const rows=[block.columns,...block.rows];
+ return rows.reduce((total,row,index)=>total+(index===0?34:31)+row.reduce<number>((height,cell)=>
+  Math.max(height,estimateTextHeight(String(cell),columnWidth,Math.min(fontSize,24),1.25)),0),block.simulated?28:0);
+}
+export type AuditPageResolver = (slide: LayoutDeck['slides'][number], compute: () => AuditReport) => AuditReport;
+
+export function auditLayout(layout:LayoutDeck,observations?:DomObservation[],options:AuditOptions={},resolvePage?:AuditPageResolver):AuditReport {
+ if(resolvePage&&!observations){
+  const reports=layout.slides.map(slide=>resolvePage(slide,()=>auditLayout({...layout,slides:[slide]},undefined,options)));
+  const report=auditLayout({...layout,slides:[]},undefined,options);
+  report.issues=reports.flatMap(page=>page.issues);
+  report.quality=reports.flatMap(page=>page.quality);
+  report.passed=reports.every(page=>page.passed);
+  report.score=Math.round(report.quality.reduce((sum,page)=>sum+page.score,0)/Math.max(1,report.quality.length));
+  return report;
+ }
  const issues:AuditIssue[]=[],quality:SlideQuality[]=[];
  const add=(elementId:string,slideId:string,category:IssueCategory,description:string,evidence:Record<string,unknown>,recommendedFix:string,severity:'error'|'warning'='error')=>{
   if(issues.some(i=>i.elementId===elementId&&i.slideId===slideId&&i.category===category))return;
@@ -60,6 +77,9 @@ export function auditLayout(layout:LayoutDeck,observations?:DomObservation[],opt
    } else if(el.block.type==='text'){
     const estimated=estimateTextHeight(el.block.text,el.width,el.fontSize,el.role==='title'?1.16:1.5);
     if(estimated>el.height+4)add(el.id,slide.id,'text-overflow','Estimated text height exceeds the layout box; browser measurement is authoritative.',{estimatedHeight:Math.round(estimated),availableHeight:el.height,estimated:true},'Increase container height or reduce text font safely; confirm using browser measurement.');
+   } else if(el.block.type==='table'&&options.estimateTables!==false){
+    const estimated=estimateTableHeight(el.block,el.width,el.fontSize);
+    if(estimated>el.height+4)add(el.id,slide.id,'text-overflow','Estimated table rows exceed the layout box.',{estimatedHeight:Math.round(estimated),availableHeight:el.height,estimated:true},'Give the intact table more space or review its pagination.');
    }
    const block=el.block;
    if(block.type==='chart'&&block.series.some(s=>s.values.length!==block.labels.length))add(el.id,slide.id,'missing-content','Chart values do not align with the category labels.',{},'Correct the data mapping from original input, without inventing values.');

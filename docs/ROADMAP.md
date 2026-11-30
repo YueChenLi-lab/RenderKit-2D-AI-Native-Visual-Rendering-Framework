@@ -2,6 +2,8 @@
 
 v0.1 以规则和共享 IR 验证可运行的内容 → Web/PPTX → 审计 → 修复闭环。当前测试执行状态见 [VALIDATION.md](VALIDATION.md)，本文件不把规划功能描述为已交付能力。
 
+升级已提供本地 stdio MCP、固定视觉评测和可选页面级缓存，协议及实测结果见 [MCP](MCP.md)、[视觉评测](BENCHMARK.md)、[缓存](CACHE.md) 和 [升级验收](UPGRADE_VALIDATION.md)。
+
 ## 优先：完善渲染与审计证据
 
 - 增加可选 LibreOffice / PowerPoint 渲染适配器，产出真实 PPTX 页面图像，并与结构检查分别报告。

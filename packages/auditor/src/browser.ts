@@ -1,16 +1,24 @@
-import { chromium } from '@playwright/test';
+import { chromium, type Browser, type BrowserContext } from 'playwright';
 import { existsSync } from 'node:fs';
 import { mkdir,readFile } from 'node:fs/promises';
 import { resolve,join } from 'node:path';
 import type { DomObservation } from './audit.js';
 
-export async function captureBrowser(htmlPath:string,outputDir:string):Promise<{observations:DomObservation[];screenshots:string[]}>{
- await mkdir(outputDir,{recursive:true});
+export interface BrowserCaptureOptions { screenshots?: false | { slideIndex: number }; browser?: Browser }
+
+export function launchAuditBrowser(): Promise<Browser> {
  const configured=process.env.RENDERKIT_CHROMIUM_PATH;
  const executablePath=configured??(existsSync('/usr/bin/chromium')?'/usr/bin/chromium':undefined);
- const browser=await chromium.launch({headless:true,executablePath});
+ return chromium.launch({headless:true,executablePath,args:['--disable-crashpad-for-testing']});
+}
+
+export async function captureBrowser(htmlPath:string,outputDir:string,options:BrowserCaptureOptions={}):Promise<{observations:DomObservation[];screenshots:string[]}>{
+ if(options.screenshots!==false)await mkdir(outputDir,{recursive:true});
+ const browser=options.browser??await launchAuditBrowser();
+ let context:BrowserContext|undefined;
  try {
-  const page=await browser.newPage({viewport:{width:1400,height:900},deviceScaleFactor:1});
+  context=await browser.newContext({viewport:{width:1400,height:900},deviceScaleFactor:1,offline:true,serviceWorkers:'block'});
+  const page=await context.newPage();
   // Input assets are embedded. Refuse any accidental external fetch during audit.
   await page.route(/^https?:/,route=>route.abort());
   await page.setContent(await readFile(resolve(htmlPath),'utf8'),{waitUntil:'load'});
@@ -42,8 +50,17 @@ export async function captureBrowser(htmlPath:string,outputDir:string):Promise<{
   }));
   const screenshots:string[]=[];
   const slides=page.locator('[data-renderkit-slide]');
-  for(let i=0;i<await slides.count();i++){const file=join(resolve(outputDir),`slide-${String(i+1).padStart(2,'0')}.png`);await slides.nth(i).screenshot({path:file});screenshots.push(file);}
-  if(!screenshots.length)throw new Error('No slides were found in generated HTML.');
+  const count=await slides.count();
+  if(!count)throw new Error('No slides were found in generated HTML.');
+  if(options.screenshots!==false){
+   const first=options.screenshots ? options.screenshots.slideIndex-1 : 0;
+   const end=options.screenshots ? first+1 : count;
+   if(!Number.isInteger(first)||first<0||end>count)throw new Error('Invalid screenshot slide index.');
+   for(let i=first;i<end;i++){const file=join(resolve(outputDir),`slide-${String(i+1).padStart(2,'0')}.png`);await slides.nth(i).screenshot({path:file});screenshots.push(file);}
+  }
   return {observations,screenshots};
- }finally{await browser.close();}
+ }finally{
+  try{await context?.close();}
+  finally{if(!options.browser)await browser.close();}
+ }
 }

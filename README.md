@@ -21,7 +21,7 @@ npm run dev
 
 `npm run dev` 启动 Vite + React Studio：选择演示页面、切换 Academic Minimal / Tech Dashboard 主题。终端显示监听端口。静态 HTML 可直接用浏览器打开，依赖安装完成后，演示渲染无需联网。
 
-本次实现使用现有独立仓库 `RenderKit-2D-AI-Native-Visual-Rendering-Framework`，开发分支为 `feat/renderkit-v0.1-mvp`。本项目没有向远程推送或合并代码的自动步骤。
+升级开发分支为 `feat/mcp-visual-eval-incremental`，基线为 `45afe97`。本项目的发布由维护者明确执行。
 
 ## 渲染、审计与修复
 
@@ -68,6 +68,23 @@ Linux CI 如缺少 Chromium 系统依赖，可在受控 CI 镜像中运行 `npx 
 
 测试覆盖 Schema 拒绝非法输入、主题切换、共享内容映射、公式渲染、PPTX ZIP/XML 结构、图表数据、几何审计与修复数据保留。浏览器测试覆盖实际 HTML、图片比例和 DOM 几何。实际执行结果及环境限制见 [验证记录](docs/VALIDATION.md)。
 
+## MCP、视觉评测与增量缓存
+
+```bash
+npm run test:mcp
+npm run benchmark
+npm run benchmark -- --browser
+npm run benchmark:cache
+npm run renderkit -- build examples/demo.json --out artifacts/cached --cache .cache/renderkit
+npm run renderkit -- cache clear --cache .cache/renderkit
+```
+
+MCP 通过本地 stdio 暴露六种工具。构建后用 `node dist/packages/mcp/src/index.js` 注册，使用配置示例指定可访问的输入根与产物目录。工具返回结构化诊断与产物引用。[协议、配置与调用选型](docs/MCP.md)
+
+视觉基准使用 36 个固定手工标注案例，对照原始输入、基线修复与新版修复，生成逐例 JSON/CSV、Markdown 与代表性证据。Studio 的 **Visual benchmark** 面板可读取本地 `results.json`。[口径与复现指南](docs/BENCHMARK.md)
+
+`build` 和 `audit` 的 `--cache <directory>` 使用独立缓存目录。缓存复用页布局、HTML、静态审计及 PPTX 的公式和图片中间结果，最终 PPTX 仍由 PptxGenJS 重新打包。[缓存设计与性能口径](docs/CACHE.md)
+
 ## 能力与边界
 
 | 模块 | v0.1 的职责 |
@@ -101,6 +118,9 @@ packages/
   renderer-pptx/   # PptxGenJS、MathJax SVG
   auditor/         # 几何/DOM 审计、修复
   cli/             # 本地命令入口
+  mcp/             # 官方 SDK stdio 入口与隔离执行进程
+  benchmark/       # 固定视觉语料、逐例评测和增量缓存基准
+  cache/           # 内容哈希缓存与渲染适配
 apps/studio/       # Vite + React 预览
 examples/          # 演示 JSON / Markdown
 skills/renderkit-design/

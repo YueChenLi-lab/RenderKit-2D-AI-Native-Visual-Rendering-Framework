@@ -19,8 +19,13 @@ jobs:
       - run: npm run build
       - run: npm test
       - run: npx playwright install --with-deps chromium
+      - run: npm run test:mcp
+        env:
+          RENDERKIT_TEST_MCP_BROWSER: '1'
       - run: npm run demo
       - run: npm run test:browser
+      - run: npm run benchmark -- --browser
+      - run: npm run benchmark:cache -- --repeats 1
       - uses: actions/upload-artifact@v4
         if: always()
         with:
